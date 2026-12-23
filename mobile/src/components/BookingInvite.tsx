@@ -1,5 +1,5 @@
 import {useTheme,useThemedStyles} from '../ThemeContext';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
@@ -11,6 +11,8 @@ import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import {Asset,requestPermissionsAsync} from 'expo-media-library';
 import { colors } from '../theme';
+import {useAuth} from '../AuthContext';
+import {getVoucherConfig,type VoucherConfig} from '../voucherConfig';
 
 export type Booking = {
   id: number;
@@ -32,9 +34,9 @@ export type Booking = {
 
 // Formato de tela vertical (9:16), idêntico no Android e no PNG compartilhado.
 const cardWidth = Math.min(Dimensions.get('window').width - 28, 360);
-const benefits = [
+const benefits = (config: VoucherConfig) => [
   'Tour guiado pelo clube',
-  'Café de boas-vindas chegando até as 10 horas',
+  ...(config.cafe_manha_ativo && config.cafe_manha_texto ? [config.cafe_manha_texto] : []),
   'Apresentação de condições exclusivas para associação',
   'Utilização da área rural após atendimento',
 ];
@@ -46,7 +48,7 @@ const rules = [
   'Sujeito à programação e funcionamento do clube',
 ];
 
-function whatsAppMessage(booking: Booking, prettyDate: string): string {
+function whatsAppMessage(booking: Booking, prettyDate: string, config: VoucherConfig): string {
   return [
     'Olá, *' + booking.nome_completo + '*! 💜🌿',
     '',
@@ -55,7 +57,7 @@ function whatsAppMessage(booking: Booking, prettyDate: string): string {
     '👨‍👩‍👧‍👦 *Pessoas:* ' + booking.quantidade_pessoas,
     '🤝 *Corretor responsável:* ' + (booking.captador_nome || 'Equipe Splash'),
     '',
-    '☕ Café de boas-vindas para quem chega até as 10h.',
+    ...(config.cafe_manha_ativo && config.cafe_manha_texto ? ['☕ '+config.cafe_manha_texto+'.'] : []),
     '🌳 Tour pelo clube e utilização da área rural após o atendimento.',
     '🕗 *Recepção:* das 08h às 18h.',
     '📍 *Endereço:* Estrada do Frutuoso, 315, Santa Cruz, Rio de Janeiro - RJ.',
@@ -72,6 +74,10 @@ export default function BookingInvite({ booking, onClose }: {
   const styles=useThemedStyles(lightStyles);
   const {palette}=useTheme();
   const card = useRef<ComponentRef<typeof View>>(null);
+  const {token}=useAuth();
+  const [config,setConfig]=useState<VoucherConfig|null>(null);
+  const [loadingConfig,setLoadingConfig]=useState(false);
+  const [retry,setRetry]=useState(0);
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState('');
   const [hint, setHint] = useState('');
@@ -79,18 +85,46 @@ export default function BookingInvite({ booking, onClose }: {
   const prettyDate = date.length === 3 ? date[2] + '/' + date[1] + '/' + date[0] : booking?.data_visita;
   const code = booking?.qr_token ? 'SPLASH:AG:1:' + booking.qr_token : '';
 
+  useEffect(()=>{
+    if(!booking||!token)return;
+    let active=true;
+    setConfig(null);setError('');setHint('');setLoadingConfig(true);
+    getVoucherConfig(token).then(value=>{if(active)setConfig(value);})
+      .catch(e=>{if(active)setError(e instanceof Error?e.message:'Não foi possível consultar o voucher.');})
+      .finally(()=>{if(active)setLoadingConfig(false);});
+    return ()=>{active=false;};
+  },[booking,token,retry]);
+
+  // O PNG é capturado da prévia já renderizada. Se o servidor tiver mudado
+  // desde a abertura, atualiza a prévia e solicita um novo toque.
+  async function checkCurrentConfig():Promise<VoucherConfig|null> {
+    if(!token||!config)return null;
+    const current=await getVoucherConfig(token);
+    if(current.cafe_manha_ativo!==config.cafe_manha_ativo
+      || current.cafe_manha_inicio!==config.cafe_manha_inicio
+      || current.cafe_manha_fim!==config.cafe_manha_fim
+      || current.cafe_manha_texto!==config.cafe_manha_texto){
+      setConfig(current);
+      setHint('O voucher foi atualizado. Toque novamente para compartilhar ou baixar.');
+      return null;
+    }
+    return current;
+  }
+
   async function shareVoucher() {
-    if (!card.current || !booking || sharing || !code) return;
+    if (!card.current || !booking || !config || sharing || !code) return;
     setSharing(true);setError('');setHint('');
     try {
       if (!(await Sharing.isAvailableAsync())) {
         setError('Este dispositivo não oferece compartilhamento de arquivos.');
         return;
       }
+      const current=await checkCurrentConfig();
+      if(!current||!card.current)return;
       // Texto fica na área de transferência ANTES do diálogo de compartilhar.
       // O usuário seleciona o contato/app e cola a mensagem na legenda.
       await Clipboard.setStringAsync(
-        whatsAppMessage(booking, prettyDate || booking.data_visita),
+        whatsAppMessage(booking, prettyDate || booking.data_visita,current),
       );
       const uri = await captureRef(card.current, {
         format:'png',quality:1,result:'tmpfile',width:1080,height:1920,
@@ -105,7 +139,7 @@ export default function BookingInvite({ booking, onClose }: {
   }
 
   async function saveVoucher() {
-    if (!card.current || !booking || sharing || !code) return;
+    if (!card.current || !booking || !config || sharing || !code) return;
     setSharing(true);setError('');setHint('');
     try {
       // A permissão é SOMENTE de salvar imagens; não é necessário ler fotos.
@@ -114,6 +148,8 @@ export default function BookingInvite({ booking, onClose }: {
         setError('Permita que o Splash salve imagens para baixar o voucher na galeria.');
         return;
       }
+      const current=await checkCurrentConfig();
+      if(!current||!card.current)return;
       const uri=await captureRef(card.current,{
         format:'png',quality:1,result:'tmpfile',width:1080,height:1920,
       });
@@ -124,17 +160,21 @@ export default function BookingInvite({ booking, onClose }: {
     } finally { setSharing(false); }
   }
 
-  return <Modal visible={booking !== null} animationType="slide" onRequestClose={onClose}>
+  return <Modal visible={booking !== null} animationType="slide" onRequestClose={()=>{if(!sharing)onClose();}}>
     <SafeAreaView style={styles.root}>
       <View style={styles.header}>
-        <Pressable style={styles.close} onPress={onClose} accessibilityLabel="Fechar voucher">
+        <Pressable style={styles.close} onPress={onClose} disabled={sharing} accessibilityLabel="Fechar voucher">
           <SymbolView name={{ ios: 'xmark', android: 'close' }} size={21} tintColor={palette.ink} />
         </Pressable>
         <Text style={styles.headerTitle}>Voucher de visita</Text>
         <View style={styles.close} />
       </View>
       <ScrollView style={styles.previewScroll} contentContainerStyle={styles.previewContent}>
-        {booking && <View ref={card} collapsable={false} style={[lightStyles.card, { width: cardWidth }]}>
+        {loadingConfig&&<ActivityIndicator color={palette.brandDark}/>}
+        {booking&&!config&&!loadingConfig&&<Pressable style={styles.download} onPress={()=>setRetry(v=>v+1)}>
+          <Text style={styles.downloadText}>Consultar configuração novamente</Text>
+        </Pressable>}
+        {booking && config && <View ref={card} collapsable={false} style={[lightStyles.card, { width: cardWidth }]}>
           <View style={lightStyles.top}>
             <Text style={lightStyles.brand}>SPLASH PARK <Text style={lightStyles.fazendinha}>FAZENDINHA</Text></Text>
             <Text style={lightStyles.tagline}>VOUCHER DE VISITA AGENDADA</Text>
@@ -175,7 +215,7 @@ export default function BookingInvite({ booking, onClose }: {
             </View>
             <View style={lightStyles.section}>
               <Text style={lightStyles.sectionTitle}>O que você vai ter nessa visita</Text>
-              {benefits.map((item, index) =>
+              {benefits(config).map((item, index) =>
                 <View style={lightStyles.item} key={item}>
                   <Text style={lightStyles.itemMarker}>{index + 1}.</Text>
                   <Text style={lightStyles.itemText}>{item}</Text>
@@ -200,15 +240,15 @@ export default function BookingInvite({ booking, onClose }: {
       </ScrollView>
       {error !== '' && <Text style={styles.error}>{error}</Text>}
       {hint !== '' && <Text style={styles.hint} accessibilityRole="text">{hint}</Text>}
-      <Pressable onPress={() => { void shareVoucher(); }} disabled={!booking || sharing}
-        style={[styles.share, sharing && styles.disabled]} accessibilityRole="button">
+      <Pressable onPress={() => { void shareVoucher(); }} disabled={!booking || !config || sharing || loadingConfig}
+        style={[styles.share, (sharing || !config || loadingConfig) && styles.disabled]} accessibilityRole="button">
         {sharing?<ActivityIndicator color="#FFFFFF"/>:<>
           <SymbolView name={{ios:'square.and.arrow.up',android:'share'}} size={19} tintColor="#FFFFFF"/>
           <Text style={styles.shareText}>Compartilhar voucher</Text>
         </>}
       </Pressable>
-      <Pressable onPress={() => { void saveVoucher(); }} disabled={!booking || sharing}
-        style={[styles.download, sharing && styles.disabled]} accessibilityRole="button">
+      <Pressable onPress={() => { void saveVoucher(); }} disabled={!booking || !config || sharing || loadingConfig}
+        style={[styles.download, (sharing || !config || loadingConfig) && styles.disabled]} accessibilityRole="button">
         <SymbolView name={{ios:'arrow.down.to.line',android:'download'}} size={20} tintColor={palette.brandDark}/>
         <Text style={[styles.downloadText,{color:palette.brandDark}]}>Baixar imagem</Text>
       </Pressable>
