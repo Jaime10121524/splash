@@ -12,5 +12,9 @@ UNION ALL SELECT 'migration 2026-11-21-000001',IF(COUNT(*)=1,'OK','FALTA') FROM 
 UNION ALL SELECT 'migration 2026-11-22-000001',IF(COUNT(*)=1,'OK','FALTA') FROM migrations WHERE namespace='App' AND version='2026-11-22-000001'
 UNION ALL SELECT 'migration 2026-11-22-000002',IF(COUNT(*)=1,'OK','FALTA') FROM migrations WHERE namespace='App' AND version='2026-11-22-000002'
 UNION ALL SELECT 'migration 2026-11-22-000003',IF(COUNT(*)=1,'OK','FALTA') FROM migrations WHERE namespace='App' AND version='2026-11-22-000003'
-UNION ALL SELECT 'migration 2026-11-22-000004',IF(COUNT(*)=1,'OK','FALTA') FROM migrations WHERE namespace='App' AND version='2026-11-22-000004';
+UNION ALL SELECT 'migration 2026-11-22-000004',IF(COUNT(*)=1,'OK','FALTA') FROM migrations WHERE namespace='App' AND version='2026-11-22-000004'
+UNION ALL SELECT 'configuracao_voucher',IF(COUNT(*)=1,'OK','FALTA') FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='configuracao_voucher'
+UNION ALL SELECT 'migration 2026-12-23-000001',IF(COUNT(*)=1,'OK','FALTA') FROM migrations WHERE namespace='App' AND version='2026-12-23-000001';
 SELECT `version`,`class`,`batch` FROM migrations WHERE namespace='App' AND version >= '2026-11-21-000001' ORDER BY `version`;
+
+SELECT id,cafe_manha_ativo,cafe_manha_inicio,cafe_manha_fim FROM configuracao_voucher WHERE id=1;

@@ -34,7 +34,8 @@ BANCO DE DADOS — PHPMYADMIN SEM SHELL
 5. Execute SQL_PHPMyAdmin/02_REGISTRAR_MIGRACOES.sql.
 6. Execute SQL_PHPMyAdmin/03_CONFERIR_DEPOIS.sql: os itens devem ser OK.
 Os SQL acima equivalem às migrations recentes 2026-11-21-000001
-e 2026-11-22-000001 até 2026-11-22-000004. A etapa 02
+e 2026-11-22-000001 até 2026-11-22-000004, mais 2026-12-23-000001
+(configuração do voucher). A etapa 02
 atualiza a tabela migrations do CodeIgniter, impedindo reaplicação.
 
 NÃO APAGAR NEM SOBRESCREVER
@@ -59,6 +60,17 @@ VALIDAÇÃO
 - Não executar migrate:refresh, reset nem SQL de correção em massa.
 - Este pacote NÃO inclui vendor/; se faltar biblioteca PHP,
   é preciso instalar/atualizar dependências por outro meio.
+
+CONFIGURAÇÃO DO VOUCHER
+- Inicialmente o café da manhã está desativado. A atualização do SQL
+  não sobrescreve os parâmetros já salvos.
+- Após atualizar banco, backend e frontend, abra Agendamentos >
+  Configurar voucher como administrador.
+- Teste um voucher existente e o texto do WhatsApp: nenhum café
+  deve aparecer enquanto desativado. Habilite e confira os horários;
+  desabilite novamente se não houver café.
+- Instale o APK atualizado (0.2.8) somente após publicar a API.
+  Versões antigas ainda contêm o texto fixo. O QR existente não muda.
 
 APK ANDROID — COMANDO NO SEU PC, NÃO NO SERVIDOR
 cd D:\Ahritech\Sistemas\Web\splash\mobile

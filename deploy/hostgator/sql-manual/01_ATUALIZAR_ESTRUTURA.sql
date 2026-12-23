@@ -1,7 +1,7 @@
 -- SPLASH | 01_ATUALIZAR_ESTRUTURA.sql
 -- Requisito: banco instalado com schema anterior, ate 2026-11-03.
 -- Execute APOS backup validado, no phpMyAdmin. Script reexecutável por campo.
--- Corresponde EXATAMENTE às migrations 2026-11-21-000001 e 2026-11-22-000001..000004.
+-- Corresponde EXATAMENTE às migrations 2026-11-21-000001 e 2026-11-22-000001..000004, mais 2026-12-23-000001.
 -- NAO rode se a consulta 00 demonstrar que faltam migrations mais antigas.
 -- MySQL/MariaDB: CREATE/ALTER TABLE fazem commits implícitos.
 -- Em caso de erro INTERROMPA e confira o backup: não continue para 02.
@@ -65,5 +65,15 @@ SET @splash_ddl = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE
 PREPARE splash_stmt FROM @splash_ddl;
 EXECUTE splash_stmt;
 DEALLOCATE PREPARE splash_stmt;
+
+-- Parâmetros globais do voucher (café inicialmente desativado).
+CREATE TABLE IF NOT EXISTS `configuracao_voucher` (
+  `id` TINYINT UNSIGNED NOT NULL,
+  `cafe_manha_ativo` TINYINT(1) NOT NULL DEFAULT 0,
+  `cafe_manha_inicio` CHAR(5) NOT NULL DEFAULT '08:00',
+  `cafe_manha_fim` CHAR(5) NOT NULL DEFAULT '10:00',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO `configuracao_voucher` (`id`) VALUES (1);
 
 SELECT 'ESTRUTURA CONCLUIDA: execute agora 02_REGISTRAR_MIGRACOES.sql' AS proximo_passo;

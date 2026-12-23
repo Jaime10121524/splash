@@ -1,4 +1,5 @@
 import QRCode from 'qrcode'
+import { getVoucherConfig } from './voucherConfig.js'
 
 // Voucher vertical 9:16 (1080 x 1920), apropriado para tela e WhatsApp.
 // O QR transporta somente o token; o check-in exige login autorizado.
@@ -8,6 +9,7 @@ export async function conviteImagem(agenda) {
   const broker=String(agenda.captador_nome||'').trim()
   if(!broker)throw new Error('Corretor não carregado. Atualize a agenda para gerar o voucher.')
 
+  const config=await getVoucherConfig()
   const qrData=await QRCode.toDataURL('SPLASH:AG:1:'+token,{
     errorCorrectionLevel:'M',width:440,margin:4,color:{dark:'#24184E',light:'#FFFFFFFF'}
   })
@@ -98,11 +100,12 @@ export async function conviteImagem(agenda) {
   text('O QUE VOCÊ VAI TER NESSA VISITA',131,1056,30,'#24184E',900)
   const benefits=[
     'Tour guiado pelo clube',
-    'Café de boas-vindas chegando até as 10 horas',
+    ...(config.cafe_manha_ativo?[config.cafe_manha_texto]:[]),
     'Apresentação de condições exclusivas para associação',
     'Utilização da área rural após atendimento',
   ]
-  benefits.forEach((item,i)=>text((i+1)+'. '+item,138,1103+i*46,22,'#35295C',650))
+  const benefitSpacing=config.cafe_manha_ativo?46:55
+  benefits.forEach((item,i)=>text((i+1)+'. '+item,138,1103+i*benefitSpacing,22,'#35295C',650))
 
   rounded(104,1283,872,320,22,'#FAF8FF')
   text('REGRAS DO VOUCHER',131,1329,31,'#24184E',900)
@@ -134,7 +137,8 @@ export async function baixarConvite(agenda) {
 
 // wa.me abre o contato correto com texto pronto; o envio exige ação do usuário.
 // A imagem PNG é compartilhada separadamente pelo app/WhatsApp.
-export function linkWhatsAppAgendamento(agenda) {
+export async function linkWhatsAppAgendamento(agenda) {
+  const config=await getVoucherConfig()
   const digits=String(agenda.telefone||'').replace(/\D/g,'')
   if (![10,11,12,13].includes(digits.length)) throw new Error('WhatsApp do cliente inválido.')
   const phone=digits.startsWith('55') && digits.length>=12 ? digits : '55'+digits
@@ -148,7 +152,7 @@ export function linkWhatsAppAgendamento(agenda) {
     '👨‍👩‍👧‍👦 *Pessoas:* '+agenda.quantidade_pessoas,
     '🤝 *Corretor responsável:* '+(agenda.captador_nome||'Equipe Splash'),
     '',
-    '☕ Café de boas-vindas para quem chega até as 10h.',
+    ...(config.cafe_manha_ativo?['☕ '+config.cafe_manha_texto+'.']:[]),
     '🌳 Tour pelo clube e utilização da área rural após o atendimento.',
     '🕗 *Recepção:* das 08h às 18h.',
     '📍 *Endereço:* Estrada do Frutuoso, 315, Santa Cruz, Rio de Janeiro - RJ.',

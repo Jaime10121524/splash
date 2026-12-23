@@ -4,7 +4,7 @@
 SELECT DATABASE() AS banco_selecionado, VERSION() AS versao_mysql_mariadb;
 SELECT table_name FROM information_schema.tables
  WHERE table_schema=DATABASE() AND table_name IN
- ('pessoas','venda_operacoes','gestor_corretores','pendencia_adiantamentos','migrations')
+ ('pessoas','venda_operacoes','gestor_corretores','pendencia_adiantamentos','configuracao_voucher','migrations')
  ORDER BY table_name;
 SELECT `version`,`class`,`namespace`,`group`,`batch`
  FROM migrations WHERE `namespace`='App'

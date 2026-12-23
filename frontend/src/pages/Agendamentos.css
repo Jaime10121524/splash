@@ -179,3 +179,7 @@
     padding:13px 17px 15px}
   .agenda-page .agenda-form-actions button{flex:1}
 }
+
+.agenda-heading-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.agenda-page .agenda-form .agenda-voucher-toggle{flex-direction:row;align-items:center;gap:10px}
+.agenda-page .agenda-form .agenda-voucher-toggle input{width:20px;height:20px;min-height:0;padding:0;accent-color:var(--brand)}
