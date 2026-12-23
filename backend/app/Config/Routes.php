@@ -44,6 +44,8 @@ $routes->group('api', static function ($routes): void {
             $routes->get('pendencias', 'Api\MobileVisitasController::pendencias');
             // Agendamentos e QR: acesso exclusivo com token Shield mobile.
             $routes->get('agendamentos', 'Api\AgendamentosController::index');
+            $routes->get('agendamentos/configuracao-voucher', 'Api\AgendamentosController::voucherConfig');
+            $routes->post('agendamentos/configuracao-voucher', 'Api\AgendamentosController::saveVoucherConfig');
             $routes->get('bonificacoes', 'Api\BonificacoesController::index');
             $routes->post('bonificacoes/(:num)/pagar', 'Api\BonificacoesController::pagar/$1');
             $routes->post('agendamentos', 'Api\AgendamentosController::create');
@@ -126,6 +128,8 @@ $routes->group('api', static function ($routes): void {
     $routes->post('comercial/motivos', 'Api\CatalogosController::criarMotivo', ['filter'=>'csrf']);
     $routes->post('comercial/motivos/(:num)/editar', 'Api\CatalogosController::editarMotivo/$1', ['filter'=>'csrf']);
     $routes->get('agendamentos', 'Api\AgendamentosController::index');
+    $routes->get('agendamentos/configuracao-voucher', 'Api\AgendamentosController::voucherConfig');
+    $routes->post('agendamentos/configuracao-voucher', 'Api\AgendamentosController::saveVoucherConfig', ['filter'=>'csrf']);
     $routes->get('bonificacoes', 'Api\BonificacoesController::index');
     $routes->post('bonificacoes/(:num)/pagar', 'Api\BonificacoesController::pagar/$1', ['filter'=>'csrf']);
     $routes->post('agendamentos', 'Api\AgendamentosController::create', ['filter'=>'csrf']);
