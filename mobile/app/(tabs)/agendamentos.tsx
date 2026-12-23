@@ -3,7 +3,7 @@ import {useTheme,useThemedStyles} from '../../src/ThemeContext';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable,
-  RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect, router } from 'expo-router';
@@ -19,6 +19,7 @@ import VisitDateCalendar from '../../src/components/VisitDateCalendar';
 import { editMaskedPhoneBR, maskPhoneBR, phoneDigits } from '../../src/phone';
 import { useAuth } from '../../src/AuthContext';
 import { colors } from '../../src/theme';
+import {getVoucherConfig,saveVoucherConfig,validVoucherTimes,type VoucherConfig} from '../../src/voucherConfig';
 
 type ScreenMode = 'list' | 'create' | 'edit' | 'scan' | 'confirm';
 type PickerName = 'captor' | 'broker' | 'second' | 'attendant' | 'client' | null;
@@ -44,7 +45,7 @@ function dateISO(value: string): string | null {
 export default function AgendamentosScreen({ initialMode = 'list' }: { initialMode?: 'list' | 'scan' }) {
   const styles=useThemedStyles(lightStyles);
   const {palette}=useTheme();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const lockedScan = useRef(false);
   const formScroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -61,6 +62,30 @@ export default function AgendamentosScreen({ initialMode = 'list' }: { initialMo
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [invite, setInvite] = useState<Booking | null>(null);
+  const [voucherConfig,setVoucherConfig]=useState<VoucherConfig|null>(null);
+  const [configBusy,setConfigBusy]=useState(false);
+
+  async function toggleVoucherConfig(){
+    if(voucherConfig){setVoucherConfig(null);return;}
+    if(!token||configBusy)return;
+    setConfigBusy(true);setError('');
+    try{setVoucherConfig(await getVoucherConfig(token));}
+    catch(e){setError(e instanceof Error?e.message:'Não foi possível consultar a configuração.');}
+    finally{setConfigBusy(false);}
+  }
+
+  async function submitVoucherConfig(){
+    if(!token||!voucherConfig||configBusy)return;
+    if(!validVoucherTimes(voucherConfig.cafe_manha_inicio,voucherConfig.cafe_manha_fim)){
+      setError('Informe horários HH:MM; o início deve ser anterior ao fim.');return;
+    }
+    setConfigBusy(true);setError('');
+    try{
+      await saveVoucherConfig(token,voucherConfig);
+      setVoucherConfig(null);setNotice('Configuração do voucher salva.');
+    }catch(e){setError(e instanceof Error?e.message:'Não foi possível salvar a configuração.');}
+    finally{setConfigBusy(false);}
+  }
   const [success, setSuccess] = useState<{ title: string; description: string; visitId?: number } | null>(null);
   const [picker, setPicker] = useState<PickerName>(null);
 
@@ -360,6 +385,35 @@ export default function AgendamentosScreen({ initialMode = 'list' }: { initialMo
             <SymbolView name={{ios:'qrcode.viewfinder',android:'qr_code_scanner'}} tintColor={colors.brandDark} size={22}/>
           </Pressable>
         </View>
+        {(user?.groups.includes('admin')||user?.role==='admin')&&<>
+          <Pressable style={[styles.card,{alignItems:'center'}]} disabled={configBusy}
+            onPress={()=>{void toggleVoucherConfig();}}>
+            <Text style={styles.qrText}>{configBusy?'Aguarde...':voucherConfig?'Fechar configuração':'Configurar voucher'}</Text>
+          </Pressable>
+          {voucherConfig&&<View style={styles.card}>
+            <View style={styles.cardTop}>
+              <Text style={styles.clientName}>Oferecer café da manhã</Text>
+              <Switch value={voucherConfig.cafe_manha_ativo} disabled={configBusy}
+                onValueChange={value=>setVoucherConfig(v=>v?{...v,cafe_manha_ativo:value}:v)}/>
+            </View>
+            <Text style={styles.cardDetail}>Horário inicial (HH:MM)</Text>
+            <TextInput style={styles.search} value={voucherConfig.cafe_manha_inicio}
+              accessibilityLabel="Horário inicial" maxLength={5}
+              editable={!configBusy&&voucherConfig.cafe_manha_ativo}
+              onChangeText={value=>setVoucherConfig(v=>v?{...v,cafe_manha_inicio:value}:v)}/>
+            <Text style={styles.cardDetail}>Horário final (HH:MM)</Text>
+            <TextInput style={styles.search} value={voucherConfig.cafe_manha_fim}
+              accessibilityLabel="Horário final" maxLength={5}
+              editable={!configBusy&&voucherConfig.cafe_manha_ativo}
+              onChangeText={value=>setVoucherConfig(v=>v?{...v,cafe_manha_fim:value}:v)}/>
+            <Text style={styles.cardDetail}>Vale para os vouchers e mensagens do site e aplicativo.</Text>
+            <View style={styles.buttons}>
+              <Pressable style={styles.primary} disabled={configBusy} onPress={()=>{void submitVoucherConfig();}}>
+                <Text style={styles.primaryText}>{configBusy?'Salvando...':'Salvar configuração'}</Text>
+              </Pressable>
+            </View>
+          </View>}
+        </>}
         <TextInput style={styles.search} value={search} onChangeText={setSearch}
           placeholder="Buscar por nome ou nº" placeholderTextColor={colors.muted}/>
         {loading&&<ActivityIndicator color={colors.brand} style={{marginTop:23}}/>}
@@ -595,7 +649,7 @@ export default function AgendamentosScreen({ initialMode = 'list' }: { initialMo
       value={mode==='edit' ? editDate : dateISO(date)||todayPlus(0)}
       onChange={iso => mode==='edit' ? setEditDate(iso) : setDate(dateBR(iso))}
       onClose={()=>setCalendarOpen(false)}/>
-    <BookingInvite booking={invite} onClose={()=>setInvite(null)}/>
+    <BookingInvite key={invite?.id??'closed'} booking={invite} onClose={()=>setInvite(null)}/>
     
     <ActionModal visible={success!==null} variant="success"
       title={success?.title||'Chegada registrada'}
