@@ -42,7 +42,15 @@ SELECT '2026-11-22-000004',CONCAT('App',CHAR(92),'Database',CHAR(92),'Migrations
 WHERE NOT EXISTS (SELECT 1 FROM `migrations` WHERE `version`='2026-11-22-000004' AND `namespace`='App' AND `group`='default')
   AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='venda_operacoes' AND column_name='responsavel_financeiro_pessoa_id');
 
+-- 2026-12-23-000001 / ConfiguracaoVoucher
+INSERT INTO `migrations` (`version`,`class`,`group`,`namespace`,`time`,`batch`)
+SELECT '2026-12-23-000001',CONCAT('App',CHAR(92),'Database',CHAR(92),'Migrations',CHAR(92),'ConfiguracaoVoucher'),
+  'default','App',UNIX_TIMESTAMP(),@splash_batch
+WHERE NOT EXISTS (SELECT 1 FROM `migrations` WHERE `version`='2026-12-23-000001' AND `namespace`='App' AND `group`='default')
+  AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='configuracao_voucher')
+  AND EXISTS (SELECT 1 FROM configuracao_voucher WHERE id=1);
+
 SELECT `version`,`class`,`namespace`,`batch` FROM `migrations`
  WHERE `namespace`='App'
- AND `version` IN ('2026-11-21-000001','2026-11-22-000001','2026-11-22-000002','2026-11-22-000003','2026-11-22-000004')
+ AND `version` IN ('2026-11-21-000001','2026-11-22-000001','2026-11-22-000002','2026-11-22-000003','2026-11-22-000004','2026-12-23-000001')
  ORDER BY `version`;
