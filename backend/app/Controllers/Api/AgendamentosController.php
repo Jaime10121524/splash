@@ -52,6 +52,67 @@ final class AgendamentosController extends BaseController
         return ['user'=>$user,'scope'=>$personId,'team'=>$team,'team_users'=>$teamUsers];
     }
 
+    private function voucherConfigResponse(array $row): ResponseInterface
+    {
+        $active = (bool)(int)$row['cafe_manha_ativo'];
+        $start = $row['cafe_manha_inicio'];
+        $end = $row['cafe_manha_fim'];
+        return $this->response->setJSON(['configuracao'=>[
+            'cafe_manha_ativo'=>$active,
+            'cafe_manha_inicio'=>$start,
+            'cafe_manha_fim'=>$end,
+            'cafe_manha_texto'=>$active ? "Café da manhã das {$start} às {$end}" : null,
+        ]])->setHeader('Cache-Control','no-store');
+    }
+
+    public function voucherConfig(): ResponseInterface
+    {
+        $actor = $this->check();
+        if ($actor instanceof ResponseInterface) return $actor;
+        try {
+            $db = db_connect();
+            if (!$db->tableExists('configuracao_voucher')) {
+                return $this->deny(503, 'Atualize o banco para configurar o voucher.');
+            }
+            $row = $db->table('configuracao_voucher')->where('id',1)->get()->getRowArray();
+            if (!$row) return $this->deny(503, 'Configuração do voucher não instalada.');
+            return $this->voucherConfigResponse($row);
+        } catch (Throwable $e) {
+            return $this->dbError($e,'consultar configuração do voucher');
+        }
+    }
+
+    public function saveVoucherConfig(): ResponseInterface
+    {
+        $user = $this->user();
+        if (!$user || $user->isBanned()) return $this->deny(401,'Entre novamente.');
+        if (!$user->inGroup('admin')) return $this->deny(403,'Apenas administradores podem configurar o voucher.');
+        $data = $this->request->getJSON(true);
+        if (!is_array($data)) return $this->deny(422,'Informe os parâmetros do voucher.');
+        $active = $data['cafe_manha_ativo'] ?? null;
+        $start = $data['cafe_manha_inicio'] ?? null;
+        $end = $data['cafe_manha_fim'] ?? null;
+        $validTime = static fn($v): bool => is_string($v) && preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D',$v) === 1;
+        if (!is_bool($active) || !$validTime($start) || !$validTime($end) || $start >= $end) {
+            return $this->deny(422,'Informe horários válidos; o início deve ser anterior ao fim.');
+        }
+        try {
+            $db = db_connect();
+            if (!$db->tableExists('configuracao_voucher')) {
+                return $this->deny(503, 'Atualize o banco para configurar o voucher.');
+            }
+            $row = ['cafe_manha_ativo'=>$active?1:0,'cafe_manha_inicio'=>$start,'cafe_manha_fim'=>$end];
+            if (!$db->table('configuracao_voucher')->where('id',1)->update($row)) {
+                throw new \RuntimeException('Falha ao salvar configuração.');
+            }
+            $saved = $db->table('configuracao_voucher')->where('id',1)->get()->getRowArray();
+            if (!$saved) return $this->deny(503, 'Configuração do voucher não instalada.');
+            return $this->voucherConfigResponse($saved);
+        } catch (Throwable $e) {
+            return $this->dbError($e,'salvar configuração do voucher');
+        }
+    }
+
     private function parseId($value): ?int
     {
         if (!is_string($value) && !is_int($value)) return null;
