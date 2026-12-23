@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { comercialGet, comercialPost, dateBR, localDateISO, personOptions } from '../lib/comercialApi.js'
 import { baixarConvite, linkWhatsAppAgendamento } from '../lib/agendamentoQr.js'
+import { getVoucherConfig, saveVoucherConfig } from '../lib/voucherConfig.js'
 import { formatPhone } from '../components/PhoneInput.jsx'
 import { SurfaceModal } from '../components/ComercialForms.jsx'
 import { DateInput, SearchSelectInput } from '../components/UiFields.jsx'
@@ -13,7 +14,7 @@ const fmt=v=>dateBR(v)
 const stats=[['agendados','Agendados'],['compareceram','Compareceram'],['nao_compareceram','Não compareceram'],['vendas','Fechamentos']]
 const initialForm={nome_completo:'',telefone:'',data_visita:localDateISO(),quantidade_pessoas:'1',captador_pessoa_id:'',observacoes:''}
 
-export default function Agendamentos({navigate=()=>{}}) {
+export default function Agendamentos({navigate=()=>{},admin=false}) {
   const [rows,setRows]=useState([])
   const [summary,setSummary]=useState({})
   const [q,setQ]=useState('')
@@ -21,6 +22,7 @@ export default function Agendamentos({navigate=()=>{}}) {
   const [form,setForm]=useState(initialForm)
   const [editing,setEditing]=useState(null)
   const [modal,setModal]=useState(null)
+  const [voucherConfig,setVoucherConfig]=useState(null)
   const [loading,setLoading]=useState(true)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
@@ -174,9 +176,30 @@ export default function Agendamentos({navigate=()=>{}}) {
     finally{setBusy(false)}
   }
 
-  function openWhatsApp(booking){
-    try{window.open(linkWhatsAppAgendamento(booking),'_blank','noopener,noreferrer')}
+  async function openWhatsApp(booking){
+    // Abra a janela durante o clique, antes da consulta assíncrona.
+    const tab=window.open('about:blank','_blank')
+    if(!tab)return setError('Permita pop-ups para abrir a mensagem do WhatsApp.')
+    tab.opener=null
+    try{tab.location.href=await linkWhatsAppAgendamento(booking)}
+    catch(err){tab.close();setError(err.message)}
+  }
+
+  async function openVoucherConfig(){
+    setBusy(true);setError('')
+    try{setVoucherConfig(await getVoucherConfig());setModal({type:'voucherConfig'})}
     catch(err){setError(err.message)}
+    finally{setBusy(false)}
+  }
+
+  async function submitVoucherConfig(e){
+    e.preventDefault()
+    setBusy(true);setError('')
+    try{
+      await saveVoucherConfig(voucherConfig)
+      setModal(null);setNotice('Configuração do voucher salva.')
+    }catch(err){setError(err.message)}
+    finally{setBusy(false)}
   }
 
   async function inspect(qr){
@@ -231,7 +254,10 @@ export default function Agendamentos({navigate=()=>{}}) {
     <header className="agenda-heading">
       <div><small>OPERAÇÃO / CAPTAÇÃO</small><h1>Agendamentos</h1>
         <p>Converta visitas marcadas em comparecimentos e acompanhe os fechamentos.</p></div>
-      <button className="agenda-primary" onClick={()=>{setError('');setModal({type:'new'})}}>+ Agendar visita</button>
+      <div className="agenda-heading-actions">
+        {admin&&<button className="agenda-scan" disabled={busy} onClick={openVoucherConfig}>Configurar voucher</button>}
+        <button className="agenda-primary" onClick={()=>{setError('');setModal({type:'new'})}}>+ Agendar visita</button>
+      </div>
     </header>
     <TransientNotice message={notice} onClose={()=>setNotice('')} />
     {error&&<div role="alert" className="agenda-feedback error">{error}
@@ -301,6 +327,32 @@ export default function Agendamentos({navigate=()=>{}}) {
         <label>Observações (opcional)<textarea maxLength={500} value={form.observacoes} onChange={e=>set('observacoes',e.target.value)} /></label>
         <div className="agenda-form-actions"><button type="button" onClick={()=>setModal(null)}>Cancelar</button>
           <button className="agenda-primary" disabled={busy}>{busy?'Salvando...':'Salvar e gerar convite'}</button></div>
+      </form>
+    </SurfaceModal>}
+
+    {modal?.type==='voucherConfig'&&voucherConfig&&<SurfaceModal title="Configurar voucher"
+      subtitle="A configuração vale para todos os vouchers e mensagens do site e aplicativo."
+      busy={busy} onClose={()=>setModal(null)}>
+      <form className="agenda-form" onSubmit={submitVoucherConfig}>
+        <label className="agenda-voucher-toggle">
+          <input type="checkbox" checked={voucherConfig.cafe_manha_ativo}
+            onChange={e=>setVoucherConfig(v=>({...v,cafe_manha_ativo:e.target.checked}))}/>
+          Oferecer café da manhã
+        </label>
+        <div className="agenda-cols">
+          <label>Horário inicial<input type="time" required disabled={!voucherConfig.cafe_manha_ativo}
+            value={voucherConfig.cafe_manha_inicio}
+            onChange={e=>setVoucherConfig(v=>({...v,cafe_manha_inicio:e.target.value}))}/></label>
+          <label>Horário final<input type="time" required disabled={!voucherConfig.cafe_manha_ativo}
+            value={voucherConfig.cafe_manha_fim}
+            onChange={e=>setVoucherConfig(v=>({...v,cafe_manha_fim:e.target.value}))}/></label>
+        </div>
+        <p className="agenda-hint">{voucherConfig.cafe_manha_ativo?'O café e os horários aparecerão no voucher e no texto.':'Nenhuma menção ao café aparecerá nos novos vouchers ou mensagens.'}</p>
+        {error&&<p role="alert">{error}</p>}
+        <div className="agenda-form-actions">
+          <button type="button" disabled={busy} onClick={()=>setModal(null)}>Cancelar</button>
+          <button className="agenda-primary" disabled={busy}>{busy?'Salvando...':'Salvar'}</button>
+        </div>
       </form>
     </SurfaceModal>}
 
