@@ -1,0 +1,37 @@
+name: Splash CRM - validação
+on:
+  push:
+    branches: [feature/splash-crm]
+    paths: ['crm-web/**', 'backend/app/**/Crm*.php', 'backend/app/Database/Migrations/*Crm*.php', 'backend/app/Config/Routes.php', 'backend/tests/crm*.php', '.github/workflows/crm-checks.yml']
+  pull_request:
+    paths: ['crm-web/**', 'backend/app/**/Crm*.php', 'backend/app/Database/Migrations/*Crm*.php', 'backend/app/Config/Routes.php', 'backend/tests/crm*.php', '.github/workflows/crm-checks.yml']
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crm-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crm-web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run test:e2e
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring
+          tools: none
+      - run: find backend/app -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
+      - run: php backend/tests/crm_lead_rules_smoke.php

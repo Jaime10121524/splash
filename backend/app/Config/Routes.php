@@ -24,6 +24,11 @@ $routes->group('api', static function ($routes): void {
     $routes->post('conta/perfil', 'Api\\ContaController::atualizar', ['filter'=>'csrf']);
     $routes->post('conta/recuperar', 'Api\\ContaController::solicitarRecuperacao', ['filter'=>'csrf']);
     $routes->post('conta/redefinir', 'Api\\ContaController::redefinirSenha', ['filter'=>'csrf']);
+    // CRM web: sessão Shield compartilhada. Escritas com CSRF e escopo no controller.
+    $routes->get('crm/leads', 'Api\\CrmLeadsController::index');
+    $routes->get('crm/leads/(:num)', 'Api\\CrmLeadsController::show/$1');
+    $routes->post('crm/leads', 'Api\\CrmLeadsController::create', ['filter'=>'csrf']);
+    $routes->post('crm/leads/(:num)', 'Api\\CrmLeadsController::update/$1', ['filter'=>'csrf']);
     // Cadastros comerciais: as autorizações são conferidas também no controller.
     $routes->get('planos', 'Api\PlanosController::index');
     $routes->post('planos', 'Api\PlanosController::create', ['filter' => 'csrf']);
