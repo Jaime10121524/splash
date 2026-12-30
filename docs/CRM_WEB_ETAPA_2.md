@@ -1,5 +1,7 @@
 # Splash CRM — etapa 2: caixa de entrada e conexão Z-API
 
+> **Atualização posterior:** o CRM passou a usar a Z-API Omni. Siga [CRM_WEB_OMNI.md](CRM_WEB_OMNI.md) para as credenciais e os comandos atuais. Os passos da antiga Z-API abaixo são mantidos apenas como histórico da etapa 2.
+
 Branch de desenvolvimento: `feature/splash-crm`. Mantém o aplicativo Splash Gestão e o CRM separados na interface, com o mesmo backend e sessão Shield. Não modifica o ambiente de produção.
 
 ## Atualização local (PowerShell)

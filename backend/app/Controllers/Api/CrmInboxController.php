@@ -3,6 +3,8 @@ declare(strict_types=1);
 namespace App\Controllers\Api;
 
 use App\Libraries\CrmZapi;
+use App\Libraries\CrmOmni;
+use App\Libraries\CrmOmniApiException;
 use App\Libraries\CrmInbox;
 use App\Libraries\CrmLeadRules;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -54,8 +56,9 @@ final class CrmInboxController extends CommercialBaseController
         $rows=$b->orderBy('id','DESC')->limit(51)->get()->getResultArray();
         $more=count($rows)>50;$rows=array_reverse(array_slice($rows,0,50));
         $can=$this->isMineOrAdmin($conv);
+        $active=CrmOmni::config($db);$canalAtivo=$active&&$active['instancia']===$conv['instancia'];
         unset($conv['instancia']);
-        return $this->response->setHeader('Cache-Control','no-store')->setJSON(['conversa'=>$conv,'mensagens'=>$rows,'mais'=>$more,'pode_enviar'=>$can]);
+        return $this->response->setHeader('Cache-Control','no-store')->setJSON(['conversa'=>$conv,'mensagens'=>$rows,'mais'=>$more,'pode_enviar'=>$can,'canal_ativo'=>(bool)$canalAtivo]);
     }
     public function claim(int|string $id):ResponseInterface
     {
@@ -86,8 +89,8 @@ final class CrmInboxController extends CommercialBaseController
         $p=$this->jsonPayload();$phone=CrmLeadRules::phone($p['telefone']??null);
         $name=$this->cleanText($p['nome']??null,150,true);
         if(!$phone||!is_string($name)||($p['autorizado']??false)!==true)return $this->errorResponse(422,'Informe nome, telefone e confirme autorização do contato.');
-        $db=db_connect();$c=CrmZapi::config($db);
-        if(!$c)return $this->errorResponse(422,'Configure a Z-API primeiro.');
+        $db=db_connect();$c=CrmOmni::config($db);
+        if(!$c)return $this->errorResponse(422,'Configure a Z-API Omni primeiro.');
         $uid=(int)auth('session')->user()->id;
         $db->transBegin();
         try{
@@ -136,7 +139,7 @@ final class CrmInboxController extends CommercialBaseController
             if((int)$previous['conversa_id']!==(int)$id)return $this->errorResponse(409,'Operação já utilizada.');
             return $this->responseOK('Mensagem já registrada.',200,['situacao'=>$previous['situacao']]);
         }
-        $c=CrmZapi::config($db);
+        $c=CrmOmni::config($db);
         if(!$c||$c['instancia']!==$conv['instancia']||!(bool)$c['conectado'])return $this->errorResponse(409,'Verifique a conexão do WhatsApp antes de enviar.');
         $now=date('Y-m-d H:i:s');
         // Commit intent before calling the provider; a failed or timed-out response is ambiguous.
@@ -145,7 +148,7 @@ final class CrmInboxController extends CommercialBaseController
             $mid=(int)$db->insertID();
         }catch(Throwable $e){return $this->errorResponse(409,'Não foi possível registrar. Atualize a conversa antes de repetir.');}
         try{
-            $r=CrmZapi::call($c,'POST','send-text',['phone'=>$conv['telefone'],'message'=>$text]);
+            $r=CrmOmni::call($c,'send',CrmOmni::textRequest($conv['telefone'],$text));
             $pid=$r['messageId']??'';
             if(!CrmZapi::identifier($pid,190))throw new \RuntimeException('ID inválido.');
             $db->transBegin();
@@ -153,12 +156,21 @@ final class CrmInboxController extends CommercialBaseController
                 $rt=$db->prefixTable('crm_zapi_recibos');
                 $db->query("INSERT INTO `$rt` (instancia,provider_id,status_rank) VALUES (?,?,0) ON DUPLICATE KEY UPDATE status_rank=status_rank",[$c['instancia'],$pid]);
                 $receipt=$db->query("SELECT status_rank FROM `$rt` WHERE instancia=? AND provider_id=? FOR UPDATE",[$c['instancia'],$pid])->getRowArray();
-                $rank=max(1,(int)$receipt['status_rank']);
-                $db->table('crm_mensagens')->where('id',$mid)->update(['provider_id'=>$pid,'situacao'=>CrmZapi::rankName($rank),'status_rank'=>$rank]);
+                $rank=(int)$receipt['status_rank'];
+                $db->table('crm_mensagens')->where('id',$mid)->update(['provider_id'=>$pid,'situacao'=>CrmOmni::rankName($rank),'status_rank'=>$rank]);
                 $db->table('crm_conversas')->where('id',(int)$id)->update(['ultima_mensagem'=>mb_substr($text,0,300),'atualizado_em'=>date('Y-m-d H:i:s')]);
                 $this->commitOrFail($db);
-                return $this->responseOK('Mensagem registrada pela Z-API.',200,['situacao'=>CrmZapi::rankName($rank)]);
+                return $this->responseOK('Mensagem registrada pela Omni.',200,['situacao'=>CrmOmni::rankName($rank)]);
             }catch(Throwable $e){$db->transRollback();throw $e;}
+        }catch(CrmOmniApiException $e){
+            if($e->reason==='CHANNEL_DISCONNECTED'||$e->httpStatus===401)
+                $db->table('crm_zapi_config')->where('id',1)->where('provedor','omni')->where('instancia',$c['instancia'])->update(['conectado'=>0]);
+            if($e->rejected()){
+                $db->table('crm_mensagens')->where('id',$mid)->where('situacao','pendente')->update(['situacao'=>'falhou','status_rank'=>2]);
+                return $this->responseOK($e->getMessage(),202,['situacao'=>'falhou']);
+            }
+            $db->table('crm_mensagens')->where('id',$mid)->where('situacao','pendente')->update(['situacao'=>'incerto']);
+            return $this->responseOK('Envio sem confirmação. Não repita automaticamente; confira antes.',202,['situacao'=>'incerto']);
         }catch(Throwable $e){
             $db->table('crm_mensagens')->where('id',$mid)->where('situacao','pendente')->update(['situacao'=>'incerto']);
             return $this->responseOK('Envio sem confirmação. Não repita automaticamente; confira antes.',202,['situacao'=>'incerto']);

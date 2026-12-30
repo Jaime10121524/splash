@@ -5,19 +5,19 @@ import {initials,phoneLabel,formatDate} from "./domain.js";
 
 function ErrorBox({message}){return message?<div className="notice error" role="alert"><AlertCircle size={17}/>{message}</div>:null}
 function Identity({name}){return <div className="avatar">{initials(name)}</div>}
-function statusIcon(s){return s==="lido"?<CheckCheck size={15} className="read-tick"/>:s==="entregue"?<CheckCheck size={15}/>:s==="enviado"?<Check size={15}/>:s==="incerto"?<AlertCircle size={15}/>:null}
-function statusText(s){return {enviado:"Enviada",entregue:"Entregue",lido:"Lida",pendente:"Aguardando confirmação",incerto:"Envio sem confirmação"}[s]||s}
+function statusIcon(s){return s==="lido"?<CheckCheck size={15} className="read-tick"/>:s==="entregue"?<CheckCheck size={15}/>:s==="enviado"?<Check size={15}/>:(s==="incerto"||s==="falhou")?<AlertCircle size={15}/>:null}
+function statusText(s){return {enviado:"Enviada",entregue:"Entregue",lido:"Lida",pendente:"Aguardando confirmação",incerto:"Envio sem confirmação",falhou:"Falha no envio"}[s]||s}
 export function Connection({onAuthError}){
-  const [info,setInfo]=useState(null),[form,setForm]=useState({instancia:"",token:"",client_token:"",base_publica:""}),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[qr,setQr]=useState("");
+  const [info,setInfo]=useState(null),[form,setForm]=useState({canal_id:"",secret_key:"",base_publica:""}),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[qr,setQr]=useState("");
   const tries=useRef(0),actionLock=useRef(false);
   const [qrCycle,setQrCycle]=useState(0);
   const fail=e=>{if(e.status===401)onAuthError();else setError(e.message)};
-  async function load(prefill=false){const d=await api.zapi();setInfo(d);if(prefill)setForm(f=>({...f,instancia:d.instancia??"",base_publica:d.base_publica??""}));return d}
+  async function load(prefill=false){const d=await api.zapi();setInfo(d);if(prefill)setForm(f=>({...f,canal_id:d.canal_id??"",base_publica:d.base_publica??""}));return d}
   useEffect(()=>{load(true).catch(fail)},[]);
   async function act(op){
     if(actionLock.current)return;actionLock.current=true;setBusy(true);setError("");setNotice("");if(op==="qr")tries.current=1;
     try{
-      if(op==="save"){const d=await api.saveZapi(form);setNotice(d.message);setQr("");setForm(f=>({...f,token:"",client_token:""}));await load(true)}
+      if(op==="save"){const d=await api.saveZapi(form);setNotice(d.message);setQr("");setForm(f=>({...f,secret_key:""}));await load(true)}
       else{const d=await api.zapiAction(op);setNotice(d.message);if(op==="qr"){setQr(d.qr??"");setQrCycle(n=>n+1)}if(op==="status"&&d.conectado)setQr("");await load()}
     }catch(e){fail(e)}finally{actionLock.current=false;setBusy(false)}
   }
@@ -35,23 +35,24 @@ export function Connection({onAuthError}){
         if(tries.current>=3){setQr("");setNotice("QR Code expirado. Gere um novo para conectar.");return}
         tries.current+=1;
         const next=await api.zapiAction("qr");
-        if(live){setQr(next.qr??"");setQrCycle(n=>n+1)}
-      }catch(e){if(live){setQr("");fail(e)}}finally{actionLock.current=false;if(live)setBusy(false)}
+        if(live){if(next.conectado){await load();setNotice("WhatsApp conectado.")}setQr(next.qr??"");setQrCycle(n=>n+1)}
+      }catch(e){if(live){setQr("");fail(e)}}finally{actionLock.current=false;setBusy(false)}
     },15000);
     return()=>{live=false;clearTimeout(t)};
   },[qr,qrCycle]);
-  return <><div className="page-heading"><div><h1>Conexão WhatsApp</h1><p>Gerencie a instância Z-API do Splash.</p></div></div><ErrorBox message={error}/>{notice&&<div className="notice success" role="status"><Check size={18}/>{notice}</div>}
+  return <><div className="page-heading"><div><h1>Conexão WhatsApp</h1><p>Gerencie o canal WhatsApp Web da Z-API Omni.</p></div></div><ErrorBox message={error}/>{notice&&<div className="notice success" role="status"><Check size={18}/>{notice}</div>}
   <div className="connection-grid"><section className="panel config-panel"><h2><Settings size={18}/>Configuração</h2>{info&&!info.chave_pronta&&<div className="notice error">A chave CRM_ZAPI_ENCRYPTION_KEY ainda não foi configurada no backend. Nenhum token será salvo sem criptografia.</div>}
   <form onSubmit={e=>{e.preventDefault();act("save")}}>
-    <label>Instância<input disabled={!info||busy} value={form.instancia} autoComplete="off" required onChange={e=>setForm(f=>({...f,instancia:e.target.value}))}/></label>
-    <label>Token da instância<input disabled={!info||busy} type="password" autoComplete="new-password" placeholder={info?.configurado?"Deixe vazio para manter":"Token fornecido pela Z-API"} required={!info?.configurado} value={form.token} onChange={e=>setForm(f=>({...f,token:e.target.value}))}/></label>
-    <label>Client-Token<input disabled={!info||busy} type="password" autoComplete="new-password" placeholder={info?.configurado?"Deixe vazio para manter":"Token de segurança da conta"} required={!info?.configurado} value={form.client_token} onChange={e=>setForm(f=>({...f,client_token:e.target.value}))}/></label>
+    {info?.legado&&<div className="notice">A configuração antiga foi preservada. Informe as credenciais da Omni para ativar a nova conexão.</div>}
+    <label>ID do canal<input disabled={!info||busy} value={form.canal_id} autoComplete="off" placeholder="Copie o id da conexão splash" required onChange={e=>setForm(f=>({...f,canal_id:e.target.value}))}/></label>
+    <label>Chave secreta (API Key)<input disabled={!info||busy} type="password" autoComplete="new-password" placeholder={info?.configurado?"Deixe vazio para manter":"sk_live_..."} required={!info?.configurado||form.canal_id!==info?.canal_id} value={form.secret_key} onChange={e=>setForm(f=>({...f,secret_key:e.target.value}))}/></label>
+    <p className="small">No painel Omni, abra API e credenciais → Chaves de API → Criar chave. Use a chave secreta somente aqui. A Public Key e o token do canal não são necessários.</p>
     <label>Domínio HTTPS do backend<input disabled={!info||busy} type="url" placeholder="https://splash.exemplo.com.br" value={form.base_publica} onChange={e=>setForm(f=>({...f,base_publica:e.target.value}))}/></label>
     <button className="primary" disabled={busy||!info?.chave_pronta}>Salvar configuração</button>
   </form></section><section className="panel config-panel"><h2><QrCode size={19}/>Dispositivo conectado</h2><span className={"connection-state "+(info?.conectado?"online":"")}><i/>{info?.conectado?"Conectado":info?.configurado?"Desconectado":"Não configurado"}</span>
   {qr&&<div className="qr-frame"><img src={qr} alt="QR Code para conectar o WhatsApp"/><p>O QR Code é renovado automaticamente por até três tentativas. Abra WhatsApp Business → Aparelhos conectados → Conectar um aparelho. Escaneie este código.</p></div>}
   <div className="connection-actions"><button className="primary" disabled={busy||!info?.configurado} onClick={()=>act("qr")}><QrCode size={18}/>Gerar QR Code</button><button className="secondary" disabled={busy||!info?.configurado} onClick={()=>act("status")}><RefreshCw size={16}/>Verificar conexão</button><button className="secondary" disabled={busy||!info?.configurado||!info?.base_publica} onClick={()=>act("webhooks")}><Settings size={16}/>Registrar webhooks</button></div>
-  <p className="small">{info?.webhooks_configurados?"Webhooks registrados. Confirme a entrega de um contato autorizado.":"Webhooks ainda não registrados. O recebimento real exige um domínio HTTPS acessível à Z-API."}</p>
+  <p className="small">{info?.webhooks_configurados?"Webhooks registrados. Confirme a entrega de um contato autorizado.":"Webhooks ainda não registrados. O recebimento real exige um domínio HTTPS acessível à Omni."}</p>
   </section></div></>
 }
 export default function Inbox({user,onConnect,onAuthError,onOpenLead}){
@@ -75,8 +76,8 @@ export default function Inbox({user,onConnect,onAuthError,onOpenLead}){
     }
   },[last,chat?.pode_enviar,chat?.conversa.nao_lidas,selected,refreshList]);
   async function act(fn){if(sendLock.current)return;sendLock.current=true;setBusy(true);setErr("");try{await fn()}catch(e){fail(e)}finally{sendLock.current=false;setBusy(false)}}
-  function send(e){e.preventDefault();if(!text.trim()||!chat?.pode_enviar||!channel?.conectado)return;const id=selected,body=text.trim(),req=crypto.randomUUID();
-    act(async()=>{const d=await api.sendText(id,{texto:body,request_id:req});setText("");if(d.situacao==="incerto")setErr(d.message);scrollAfter.current=true;await reload(id);await refreshList()})
+  function send(e){e.preventDefault();if(!text.trim()||!chat?.pode_enviar||chat?.canal_ativo===false||!channel?.conectado)return;const id=selected,body=text.trim(),req=crypto.randomUUID();
+    act(async()=>{const d=await api.sendText(id,{texto:body,request_id:req});setText("");if(d.situacao==="incerto"||d.situacao==="falhou"){setErr(d.message);api.zapi().then(setChannel).catch(()=>{})}scrollAfter.current=true;await reload(id);await refreshList()})
   }
   function start(e){e.preventDefault();act(async()=>{const d=await api.startConversation(draft);setNewOpen(false);setDraft({nome:"",telefone:"",autorizado:false});open(d.conversa_id);await refreshList()})}
   function older(){const id=selected;act(async()=>{const d=await api.messages(id,chat.mensagens[0].id);if(active.current===id)setChat(c=>({...c,mais:d.mais,mensagens:[...d.mensagens,...c.mensagens]}))})}
@@ -90,8 +91,8 @@ export default function Inbox({user,onConnect,onAuthError,onOpenLead}){
     <div className="pager"><span>{total} conversas</span><div><button className="icon-button" aria-label="Página anterior" disabled={page<=1} onClick={()=>setPage(p=>p-1)}><ChevronLeft size={18}/></button><button className="icon-button" aria-label="Próxima página" disabled={page*30>=total} onClick={()=>setPage(p=>p+1)}><ChevronRight size={18}/></button></div></div></section>
     <section className="chat-panel panel">{!selected?<div className="empty"><MessageCircle size={38}/><h3>Selecione uma conversa</h3></div>:!chat?<div className="empty"><button className="secondary" onClick={()=>{active.current=null;setSelected(null)}}><ArrowLeft size={17}/>Voltar</button><p>Carregando conversa…</p></div>:<>
     <header className="chat-head"><button className="icon-button mobile-back" aria-label="Voltar às conversas" onClick={()=>{active.current=null;setSelected(null);setChat(null)}}><ArrowLeft size={21}/></button><Identity name={chat.conversa.nome}/><div className="contact-info"><strong>{chat.conversa.nome}</strong><span>{phoneLabel(chat.conversa.telefone)}</span></div>{chat.conversa.lead_id&&<button className="secondary" onClick={()=>onOpenLead(chat.conversa.lead_id)}>Ver lead</button>}{!chat.conversa.responsavel_usuario_id&&<button className="primary" disabled={busy} onClick={()=>act(async()=>{await api.claimConversation(selected);await reload(selected);await refreshList()})}>Assumir</button>}</header>
-    {selected&&<ErrorBox message={err}/>}<div ref={messageArea} className="messages-area">{chat.mais&&<button className="secondary older" disabled={busy} onClick={older}>Carregar mensagens anteriores</button>}{chat.mensagens.length?chat.mensagens.map(m=><div key={m.id} className={"bubble "+(m.direcao==="saida"?"out":"in")}><div>{m.texto}</div><footer>{formatDate(m.criado_em)}{m.direcao==="saida"&&<span title={statusText(m.situacao)}>{statusIcon(m.situacao)}{m.situacao==="incerto"||m.situacao==="pendente"?statusText(m.situacao):""}</span>}</footer></div>):<p className="chat-empty">Nenhuma mensagem nesta conversa.</p>}</div>
-    {chat.pode_enviar?<form className="composer" onSubmit={send}><textarea aria-label="Mensagem" placeholder={channel?.conectado?"Digite sua mensagem…":"Conecte o WhatsApp para enviar"} maxLength={4000} rows={1} value={text} onChange={e=>setText(e.target.value)} disabled={busy||!channel?.conectado}/><button className="primary" aria-label="Enviar mensagem" disabled={busy||!text.trim()||!channel?.conectado}><Send size={19}/></button></form>:<div className="chat-footer">Assuma a conversa para iniciar o atendimento.</div>}
+    {selected&&<ErrorBox message={err}/>}<div ref={messageArea} className="messages-area">{chat.mais&&<button className="secondary older" disabled={busy} onClick={older}>Carregar mensagens anteriores</button>}{chat.mensagens.length?chat.mensagens.map(m=><div key={m.id} className={"bubble "+(m.direcao==="saida"?"out":"in")}><div>{m.texto}</div><footer>{formatDate(m.criado_em)}{m.direcao==="saida"&&<span title={statusText(m.situacao)}>{statusIcon(m.situacao)}{m.situacao==="incerto"||m.situacao==="pendente"||m.situacao==="falhou"?statusText(m.situacao):""}</span>}</footer></div>):<p className="chat-empty">Nenhuma mensagem nesta conversa.</p>}</div>
+    {chat.canal_ativo===false?<div className="chat-footer">Histórico de outro canal. Abra uma nova conversa para enviar pelo canal Omni ativo.</div>:chat.pode_enviar?<form className="composer" onSubmit={send}><textarea aria-label="Mensagem" placeholder={channel?.conectado?"Digite sua mensagem…":"Conecte o WhatsApp para enviar"} maxLength={4000} rows={1} value={text} onChange={e=>setText(e.target.value)} disabled={busy||!channel?.conectado}/><button className="primary" aria-label="Enviar mensagem" disabled={busy||!text.trim()||!channel?.conectado}><Send size={19}/></button></form>:<div className="chat-footer">Assuma a conversa para iniciar o atendimento.</div>}
     </>}</section>
   </div></>
 }

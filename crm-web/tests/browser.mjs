@@ -66,7 +66,7 @@ try {
         "perdido",
       ].map((stage) => [stage, leads.filter((l) => l.etapa === stage).length]),
     );
-  let channel={configurado:false,conectado:false,chave_pronta:true,webhooks_configurados:false,instancia:"",base_publica:""};
+  let channel={configurado:false,conectado:false,chave_pronta:true,webhooks_configurados:false,provedor:"omni",canal_id:"",base_publica:""};
   const conv={id:7,nome:"Cliente Teste",telefone:"5598999999999",nao_lidas:1,responsavel_usuario_id:null,ultima_mensagem:"Quero conhecer o clube"};
   const messages=[{id:1,direcao:"entrada",tipo:"texto",texto:conv.ultima_mensagem,situacao:"recebido",criado_em:"2026-12-29 12:00:00"}];
   await page.route("**/api/**", async (route) => {
@@ -94,15 +94,16 @@ try {
     }
     if (path === "/api/crm/zapi") return json(channel);
     if (path === "/api/crm/zapi/config" && isPost) {
-      const {instancia,base_publica}=req.postDataJSON();
-      channel={...channel,configurado:true,instancia,base_publica};
+      const {canal_id,secret_key,base_publica,...extras}=req.postDataJSON();
+      assert.equal(canal_id,"channel-test");assert.equal(secret_key,"sk_live_mock_test_only");assert.deepEqual(extras,{});
+      channel={...channel,configurado:true,canal_id,base_publica};
       return json({message:"Configuração salva."});
     }
     if (path === "/api/crm/zapi/action/qr") return json({message:"QR Code gerado.",qr:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5JkAAAAASUVORK5CYII="});
     if (path === "/api/crm/zapi/action/status") {channel.conectado=true;return json({message:"WhatsApp conectado.",conectado:true});}
     if (path === "/api/crm/zapi/action/webhooks") {channel.webhooks_configurados=true;return json({message:"Webhooks registrados."});}
     if (path === "/api/crm/conversas" && !isPost) return json({conversas:[conv],total:1,page:1});
-    if (path === "/api/crm/conversas/7/mensagens") return json({conversa:conv,mensagens:messages,mais:false,pode_enviar:!!conv.responsavel_usuario_id});
+    if (path === "/api/crm/conversas/7/mensagens") return json({conversa:conv,mensagens:messages,mais:false,canal_ativo:true,pode_enviar:!!conv.responsavel_usuario_id});
     if (path === "/api/crm/conversas/7/assumir") {conv.responsavel_usuario_id=1;conv.lead_id=1;return json({message:"Atendimento assumido."});}
     if (path === "/api/crm/conversas/7/ler") {conv.nao_lidas=0;return json({message:"Conversa atualizada."});}
     if (path === "/api/crm/conversas/7/enviar") {
@@ -252,12 +253,14 @@ try {
       fullPage: true,
     });
   await page.getByRole("button",{name:"Conexão WhatsApp",exact:true}).click();
-  await page.getByLabel("Instância",{exact:true}).fill("instance-test");
-  await page.getByLabel("Token da instância",{exact:true}).fill("fake-token");
-  await page.getByLabel("Client-Token",{exact:true}).fill("fake-client-token");
+  await page.getByLabel("ID do canal",{exact:true}).fill("channel-test");
+  await page.getByLabel("Chave secreta (API Key)",{exact:true}).fill("sk_live_mock_test_only");
+  assert.equal(await page.getByLabel("Client-Token",{exact:true}).count(),0);
   await page.getByLabel("Domínio HTTPS do backend",{exact:true}).fill("https://example.com");
   await page.getByRole("button",{name:"Salvar configuração"}).click();
   await page.getByText("Configuração salva.",{exact:true}).waitFor();
+  assert.equal(await page.getByLabel("Chave secreta (API Key)",{exact:true}).inputValue(),"");
+  if(process.env.CRM_SCREENSHOTS)await page.screenshot({path:process.env.CRM_SCREENSHOTS+"/omni-config.png",fullPage:true});
   await page.getByRole("button",{name:"Gerar QR Code"}).click();
   await page.getByRole("img",{name:"QR Code para conectar o WhatsApp"}).waitFor();
   await page.getByRole("button",{name:"Verificar conexão"}).click();

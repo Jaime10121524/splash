@@ -35,7 +35,7 @@ final class CrmInbox
         $db->transBegin();
         try{
             $db->query("INSERT INTO `$table` (instancia,provider_id,status_rank) VALUES (?,?,?) ON DUPLICATE KEY UPDATE status_rank=GREATEST(status_rank,VALUES(status_rank))",[$inst,$id,$rank]);
-            $db->table('crm_mensagens')->where('instancia',$inst)->where('provider_id',$id)->where('direcao','saida')->where('status_rank <',$rank)->update(['situacao'=>CrmZapi::rankName($rank),'status_rank'=>$rank]);
+            $db->table('crm_mensagens')->where('instancia',$inst)->where('provider_id',$id)->where('direcao','saida')->where('status_rank <',$rank)->update(['situacao'=>CrmOmni::rankName($rank),'status_rank'=>$rank]);
             if(!$db->transStatus())throw new \RuntimeException('Falha no recibo.');
             $db->transCommit();
         }catch(\Throwable $e){$db->transRollback();throw $e;}

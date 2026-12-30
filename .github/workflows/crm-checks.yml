@@ -36,3 +36,4 @@ jobs:
       - run: find backend/app -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
       - run: php backend/tests/crm_lead_rules_smoke.php
       - run: php backend/tests/crm_zapi_smoke.php
+      - run: php backend/tests/crm_omni_smoke.php

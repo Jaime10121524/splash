@@ -65,21 +65,4 @@ final class CrmZapi
     {
         return $db->table('crm_zapi_config')->where('id',1)->get()->getRowArray();
     }
-    /** Never logs URL, response body, or tokens. No redirects or caller-controlled endpoint. */
-    public static function call(array $row,string $method,string $endpoint,?array $payload=null):array
-    {
-        $secret=self::decrypt($row['credenciais']);
-        $allowed=['status','qr-code/image','update-webhook-received','update-webhook-message-status','update-webhook-connected','update-webhook-disconnected','send-text'];
-        if(!in_array($endpoint,$allowed,true))throw new RuntimeException('Operação inválida.');
-        $url='https://api.z-api.io/instances/'.rawurlencode($row['instancia']).'/token/'.rawurlencode($secret['token']).'/'.$endpoint;
-        try{
-            $opts=['headers'=>['Client-Token'=>$secret['client_token'],'Accept'=>'application/json'],'timeout'=>12,'connect_timeout'=>5,'allow_redirects'=>false,'http_errors'=>false,'verify'=>true];
-            if($payload!==null){$opts['json']=$payload;}
-            $r=service('curlrequest')->request($method,$url,$opts);
-            if($r->getStatusCode()<200||$r->getStatusCode()>=300)throw new RuntimeException('Z-API retornou HTTP '.$r->getStatusCode().'.');
-            $v=json_decode($r->getBody(),true,512,JSON_THROW_ON_ERROR);
-            if(!is_array($v))throw new RuntimeException('Resposta inválida.');
-            return $v;
-        }catch(\Throwable $e){throw new RuntimeException('Não foi possível concluir a solicitação à Z-API. Confira a conexão e as credenciais.');}
-    }
 }
