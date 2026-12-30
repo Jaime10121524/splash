@@ -32,10 +32,44 @@ Convém criar uma chave adicional e restrita ao canal Splash, sem regenerar a ch
 1. No painel Conexões da Omni, copie o **id** do canal WhatsApp Web splash. Não use o **token**.
 2. No CRM, em Conversas → Conexão, preencha ID do canal e Chave secreta (API Key), começando por `sk_`. Clique em Salvar configuração. O backend consulta o status do canal para validar a chave e o acesso.
 3. Em desenvolvimento local, deixe o domínio HTTPS vazio. Gere o QR Code diretamente na interface do CRM, escaneie com o WhatsApp do número de teste e clique em Verificar conexão. Se o canal estiver conectado, a Omni não precisa retornar outro QR Code. O período de teste ou assinatura do canal precisa estar ativo. Não é necessário contratar outro serviço para esse teste.
-4. Após implantar o backend com HTTPS e domínio público, preencha apenas o domínio (sem /crm, /api, caminho ou localhost). Salve novamente; deixe a chave secreta vazia para manter a já cadastrada. Clique em Registrar webhooks. O CRM cria ou atualiza exclusivamente seu webhook identificado; não modifica os demais webhooks da conta.
+4. Após implantar o backend com HTTPS e domínio público (ou iniciar o túnel temporário abaixo), preencha apenas o domínio (sem /crm, /api, caminho ou localhost). Salve novamente; deixe a chave secreta vazia para manter a já cadastrada. Clique em Registrar webhooks. O CRM cria ou atualiza exclusivamente seu webhook identificado; não modifica os demais webhooks da conta.
 5. Valide as respostas de contatos autorizados, a entrega e a leitura antes de utilizar operacionalmente.
 
 **Nunca envie chaves por chat, Git, prints ou logs.** Chaves não são retornadas pelo backend. Proteja a chave de criptografia e guarde os backups.
+
+## Receber respostas no PC sem contratar hospedagem (somente desenvolvimento)
+
+Mantenha o backend na porta 8080 e o CRM na porta 5174 em execução. Em outro PowerShell:
+
+```powershell
+cd D:\Ahritech\Sistemas\Web\splash-crm
+git status --short
+git fetch origin
+git switch --detach origin/feature/splash-crm
+if ($LASTEXITCODE -ne 0) { throw "Não foi possível atualizar a branch" }
+node .\crm-web\scripts\omni-webhook-relay.mjs
+```
+
+O receptor da porta 8788 só encaminha POSTs na rota exata do webhook com os cabeçalhos de assinatura, idempotência e entrega. O backend continua responsável por verificar a assinatura HMAC, a validade do evento e deduplicar as mensagens. Nenhuma outra rota do PHP ou do CRM é publicada. Não exponha diretamente as portas 8080, 5174 ou do banco.
+
+Em um PowerShell separado, instale o cloudflared uma vez pelo gerenciador WinGet:
+
+```powershell
+winget install --id Cloudflare.cloudflared -e
+```
+
+Reabra o PowerShell depois da instalação e execute:
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:8788
+```
+
+Copie o domínio HTTPS temporário `*.trycloudflare.com` mostrado no terminal. Na tela Conexão WhatsApp do CRM, mantenha o canal existente, deixe a chave secreta vazia para preservá-la e preencha somente esse domínio no campo Domínio HTTPS do backend. Salve e clique em Registrar webhooks. Envie uma nova mensagem de outro número para verificar a entrega real na aba Conversas. O terminal do receptor informa apenas o status HTTP dos eventos encaminhados.
+
+- A raiz do domínio retorna 404 por design. Não é uma hospedagem do site.
+- Mantenha os processos e o computador ativos enquanto desenvolve. Se reiniciar o túnel e o URL mudar, salve o novo domínio e registre os webhooks novamente.
+- O túnel rápido não tem garantia de disponibilidade e não é adequado para operação de produção. Para uso contínuo, implante o backend e o processamento de automações com HTTPS estável.
+- Documentação: https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/ e https://developers.cloudflare.com/tunnel/downloads/
 
 ## Alterações técnicas
 
