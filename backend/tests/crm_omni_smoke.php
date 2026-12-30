@@ -47,6 +47,27 @@ $GLOBALS['responseCode']=401;$GLOBALS['responseBody']=['error'=>'Authorization i
 try{O::call($row,'status');throw new RuntimeException('Esperava erro Omni');}catch(CrmOmniApiException $e){same($e->httpStatus,401,'Chave recusada');}
 $GLOBALS['responseCode']=503;
 try{O::call($row,'send',$body);throw new RuntimeException('Esperava erro Omni');}catch(CrmOmniApiException $e){same($e->rejected(),false,'Falha ambígua');}
+// Webhook diagnostics are actionable, identify the actual operation and never echo unknown sensitive details.
+foreach([
+    [422,['error'=>'Webhook management requires an active workspace'],'list_webhooks','workspace Omni precisa estar ativo','listar webhooks'],
+    [400,['subCode'=>'INVALID_REQUEST','error'=>'Webhook URL not allowed: the host must resolve only to public addresses'],'create_webhook','domínio como público','criar webhook'],
+    [400,['error'=>['errors'=>[['name'=>'INVALID_REQUEST','message'=>'events contains an unknown or empty event name']]]],'create_webhook','tipos de evento','criar webhook'],
+    [503,['error'=>'Could not verify the webhook URL now, try again'],'update_webhook','verificar o DNS','atualizar webhook'],
+] as [$status,$response,$operation,$message,$stage]){
+    $GLOBALS['responseCode']=$status;$GLOBALS['responseBody']=$response;
+    try{O::call($row,$operation,null,'OWN-ID');throw new RuntimeException('Esperava erro de webhook');}
+    catch(CrmOmniApiException $e){
+        same(str_contains($e->getMessage(),$message),true,'Motivo específico');
+        same(str_contains($e->getMessage(),$stage),true,'Etapa específica');
+        same(str_contains($e->getMessage(),'HTTP '.$status),true,'Status original');
+    }
+}
+$private='https://private.example/api/crm/zapi/webhook/'.str_repeat('f',64);
+$error=CrmOmniApiException::fromResponse(400,['error'=>$private,'message'=>$key],'create_webhook');
+same(str_contains($error->getMessage(),$private),false,'URL privada não aparece');
+same(str_contains($error->getMessage(),$key),false,'Chave secreta não aparece');
+same($error->reason,'','Motivo desconhecido não armazenado');
+same(str_contains($error->getMessage(),'HTTP 400'),true,'Diagnóstico fallback');
 $secret=str_repeat('2a',32);$now=1798473600;$idempotency='webhook.delivery.event:0:123';
 $message=['_id'=>'MSG-123','channel_id'=>'CHANNEL-123','metadata'=>['from_me'=>false,'middleware'=>'Z_API_WHATSAPP'],'sender'=>['identifier'=>'5598999991234','name'=>' Ana '],'contents'=>[['type'=>'TEXT','message'=>'Olá!','internal_information'=>[]]],'attachments'=>[]];
 $raw=json_encode(['message'=>$message,'messageEventType'=>'NEW_MESSAGE'],JSON_UNESCAPED_UNICODE);

@@ -44,8 +44,7 @@ final class CrmOmni
             $code=$r->getStatusCode();$v=json_decode($r->getBody(),true);
         }catch(\Throwable $e){throw new RuntimeException('Não foi possível confirmar a solicitação à Omni.');}
         if($code<200||$code>=300){
-            $reason=$v['subCode']??$v['error']['errors'][0]['name']??$v['error']??'';
-            throw new CrmOmniApiException($code,is_string($reason)?$reason:'');
+            throw CrmOmniApiException::fromResponse($code,$v,$operation);
         }
         if(!is_array($v))throw new RuntimeException('Resposta Omni inválida.');
         return $v;
