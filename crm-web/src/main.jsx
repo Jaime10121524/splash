@@ -38,9 +38,12 @@ import {
   formatDate,
 } from "./domain.js";
 import "./styles.css";
+import SelectField from "./SelectField.jsx";
+import Inbox, {Connection} from "./Inbox.jsx";
 
 const routes = [
   { id: "inicio", name: "Visão geral", icon: LayoutDashboard },
+  { id: "conversas", name: "Conversas", icon: MessageCircle },
   { id: "leads", name: "Leads", icon: UsersRound },
   { id: "funil", name: "Funil", icon: Columns3 },
 ];
@@ -355,17 +358,7 @@ function LeadDialog({ id, onClose, onSaved, onAuthError }) {
                 </label>
                 <label>
                   Etapa
-                  <select
-                    aria-label="Etapa"
-                    value={form.etapa}
-                    onChange={(e) => set("etapa", e.target.value)}
-                  >
-                    {STAGES.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
+<SelectField label="Etapa" value={form.etapa} onChange={v=>set("etapa",v)} options={STAGES.map(x=>({value:x.id,label:x.label}))}/>
                 </label>
                 <label>
                   Origem
@@ -453,7 +446,7 @@ function LeadDialog({ id, onClose, onSaved, onAuthError }) {
     </dialog>
   );
 }
-function Dashboard({ data, onOpen, onAdd, onFilter }) {
+function Dashboard({ data, onOpen, onAdd, onFilter, onInbox }) {
   const stats = summary(data.counts);
   const cards = [
     {
@@ -564,19 +557,7 @@ function Dashboard({ data, onOpen, onAdd, onFilter }) {
           )}
         </section>
       </div>
-      <section className="channel-card">
-        <div className="channel-icon">
-          <MessageCircle size={23} />
-        </div>
-        <div>
-          <strong>WhatsApp</strong>
-          <p>Conexão Z-API ainda não configurada nesta etapa.</p>
-        </div>
-        <span className="connection-state">
-          <i />
-          Não conectado
-        </span>
-      </section>
+<section className="channel-card"><div className="channel-icon"><MessageCircle size={23}/></div><div><strong>WhatsApp</strong><p>Acompanhe as conversas e a conexão do atendimento.</p></div><button className="secondary" onClick={onInbox}>Abrir conversas <ChevronRight size={17}/></button></section>
     </>
   );
 }
@@ -617,21 +598,7 @@ function Leads({
               }}
             />
           </label>
-          <select
-            aria-label="Filtrar por etapa"
-            value={stage}
-            onChange={(e) => {
-              setStage(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Todas as etapas</option>
-            {STAGES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+<SelectField label="Filtrar por etapa" value={stage} onChange={v=>{setStage(v);setPage(1)}} options={[{value:"",label:"Todas as etapas"},...STAGES.map(x=>({value:x.id,label:x.label}))]}/>
         </div>
         {data.leads.length ? (
           data.leads.map((lead) => (
@@ -772,7 +739,7 @@ function App() {
   }, []);
   const authorized = Boolean(session?.authenticated && canAccess(session.user));
   useEffect(() => {
-    if (!authorized) return;
+    if (!authorized || view==="conversas" || view==="conexao") {setLoading(false);return;}
     const controller = new AbortController();
     const timer = setTimeout(
       async () => {
@@ -811,6 +778,7 @@ function App() {
     return () => clearTimeout(t);
   }, [toast]);
   const navigate = (id) => {
+    setToast("");
     setView(id);
     setQuery("");
     setStage("");
@@ -895,6 +863,7 @@ function App() {
               {name}
             </button>
           ))}
+          {session.user.groups.includes("admin")&&<button className={view==="conexao"?"active":""} onClick={()=>navigate("conexao")}><MessageCircle size={20}/>Conexão WhatsApp</button>}
         </nav>
         <div className="sidebar-bottom">
           <a href="/">
@@ -925,7 +894,7 @@ function App() {
           </div>
           <div className="desktop-crumb">
             Comercial <ChevronRight size={15} />{" "}
-            <strong>{routes.find((r) => r.id === view)?.name}</strong>
+            <strong>{routes.find((r) => r.id === view)?.name??"Conexão WhatsApp"}</strong>
           </div>
           <div className="topbar-right">
             <button
@@ -977,8 +946,9 @@ function App() {
               onOpen={open}
               onAdd={add}
               onFilter={filter}
+              onInbox={()=>navigate("conversas")}
             />
-          ) : view === "leads" ? (
+          ) : view === "conversas" ? (<Inbox user={session.user} onOpenLead={open} onConnect={()=>navigate("conexao")} onAuthError={authError}/>) : view === "conexao" ? (<Connection onAuthError={authError}/>) : view === "leads" ? (
             <Leads
               data={data}
               query={query}

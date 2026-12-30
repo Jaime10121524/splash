@@ -26,7 +26,7 @@ export async function request(path, options = {}) {
   return data;
 }
 export const getSession = () => request("/session");
-export async function post(path, payload, sessionRequired = true) {
+async function postNow(path, payload, sessionRequired = true) {
   const current = await getSession();
   if (sessionRequired && !current.authenticated)
     throw new ApiError("Sua sessão expirou.", 401);
@@ -41,8 +41,24 @@ export async function post(path, payload, sessionRequired = true) {
     body: JSON.stringify(payload),
   });
 }
+let writeQueue = Promise.resolve();
+export function post(path, payload, sessionRequired = true) {
+  const work = writeQueue.then(() => postNow(path, payload, sessionRequired));
+  writeQueue = work.catch(() => {});
+  return work;
+}
 export const api = {
   session: getSession,
+  zapi:()=>request("/crm/zapi"),
+  saveZapi:data=>post("/crm/zapi/config",data),
+  zapiAction:op=>post("/crm/zapi/action/"+op,{}),
+  conversations:({q="",page=1}={})=>request("/crm/conversas?"+new URLSearchParams({q,page})),
+  messages:(id,before=0)=>request("/crm/conversas/"+encodeURIComponent(id)+"/mensagens?before="+before),
+  startConversation:data=>post("/crm/conversas",data),
+  claimConversation:id=>post("/crm/conversas/"+encodeURIComponent(id)+"/assumir",{}),
+  readConversation:(id,last)=>post("/crm/conversas/"+encodeURIComponent(id)+"/ler",{ultima_id:last}),
+  sendText:(id,data)=>post("/crm/conversas/"+encodeURIComponent(id)+"/enviar",data),
+
   login: (username, password) =>
     post("/session/login", { username, password }, false),
   logout: () => post("/session/logout", {}),

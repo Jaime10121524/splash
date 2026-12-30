@@ -29,6 +29,17 @@ $routes->group('api', static function ($routes): void {
     $routes->get('crm/leads/(:num)', 'Api\\CrmLeadsController::show/$1');
     $routes->post('crm/leads', 'Api\\CrmLeadsController::create', ['filter'=>'csrf']);
     $routes->post('crm/leads/(:num)', 'Api\\CrmLeadsController::update/$1', ['filter'=>'csrf']);
+    // CRM inbox: apenas o callback externo fica fora da sessão/CSRF; valida segredo e instância.
+    $routes->post('crm/zapi/webhook/(:segment)', 'Api\\CrmWebhookController::receive/$1');
+    $routes->get('crm/zapi', 'Api\\CrmZapiController::show');
+    $routes->post('crm/zapi/config', 'Api\\CrmZapiController::save', ['filter'=>'csrf']);
+    $routes->post('crm/zapi/action/(:segment)', 'Api\\CrmZapiController::action/$1', ['filter'=>'csrf']);
+    $routes->get('crm/conversas', 'Api\\CrmInboxController::index');
+    $routes->post('crm/conversas', 'Api\\CrmInboxController::start', ['filter'=>'csrf']);
+    $routes->get('crm/conversas/(:num)/mensagens', 'Api\\CrmInboxController::messages/$1');
+    $routes->post('crm/conversas/(:num)/assumir', 'Api\\CrmInboxController::claim/$1', ['filter'=>'csrf']);
+    $routes->post('crm/conversas/(:num)/ler', 'Api\\CrmInboxController::read/$1', ['filter'=>'csrf']);
+    $routes->post('crm/conversas/(:num)/enviar', 'Api\\CrmInboxController::send/$1', ['filter'=>'csrf']);
     // Cadastros comerciais: as autorizações são conferidas também no controller.
     $routes->get('planos', 'Api\PlanosController::index');
     $routes->post('planos', 'Api\PlanosController::create', ['filter' => 'csrf']);

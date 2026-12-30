@@ -66,6 +66,9 @@ try {
         "perdido",
       ].map((stage) => [stage, leads.filter((l) => l.etapa === stage).length]),
     );
+  let channel={configurado:false,conectado:false,chave_pronta:true,webhooks_configurados:false,instancia:"",base_publica:""};
+  const conv={id:7,nome:"Cliente Teste",telefone:"5598999999999",nao_lidas:1,responsavel_usuario_id:null,ultima_mensagem:"Quero conhecer o clube"};
+  const messages=[{id:1,direcao:"entrada",tipo:"texto",texto:conv.ultima_mensagem,situacao:"recebido",criado_em:"2026-12-29 12:00:00"}];
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       url = new URL(req.url()),
@@ -88,6 +91,25 @@ try {
     if (path === "/api/session/logout") {
       logged = false;
       return json(states());
+    }
+    if (path === "/api/crm/zapi") return json(channel);
+    if (path === "/api/crm/zapi/config" && isPost) {
+      const {instancia,base_publica}=req.postDataJSON();
+      channel={...channel,configurado:true,instancia,base_publica};
+      return json({message:"Configuração salva."});
+    }
+    if (path === "/api/crm/zapi/action/qr") return json({message:"QR Code gerado.",qr:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5JkAAAAASUVORK5CYII="});
+    if (path === "/api/crm/zapi/action/status") {channel.conectado=true;return json({message:"WhatsApp conectado.",conectado:true});}
+    if (path === "/api/crm/zapi/action/webhooks") {channel.webhooks_configurados=true;return json({message:"Webhooks registrados."});}
+    if (path === "/api/crm/conversas" && !isPost) return json({conversas:[conv],total:1,page:1});
+    if (path === "/api/crm/conversas/7/mensagens") return json({conversa:conv,mensagens:messages,mais:false,pode_enviar:!!conv.responsavel_usuario_id});
+    if (path === "/api/crm/conversas/7/assumir") {conv.responsavel_usuario_id=1;conv.lead_id=1;return json({message:"Atendimento assumido."});}
+    if (path === "/api/crm/conversas/7/ler") {conv.nao_lidas=0;return json({message:"Conversa atualizada."});}
+    if (path === "/api/crm/conversas/7/enviar") {
+      const {texto,request_id}=req.postDataJSON();
+      assert.match(request_id,/^[a-f0-9-]{36}$/);
+      messages.push({id:messages.length+1,direcao:"saida",tipo:"texto",texto,situacao:"entregue",criado_em:"2026-12-29 12:01:00"});
+      return json({message:"Mensagem registrada pela Z-API.",situacao:"entregue"});
     }
     if (path === "/api/crm/leads" && !isPost) {
       const q = url.searchParams.get("q")?.toLowerCase() ?? "",
@@ -185,10 +207,8 @@ try {
   await page.getByText("Nenhum lead encontrado", { exact: true }).waitFor();
   await page.getByRole("textbox", { name: "Pesquisar leads" }).fill("Ana");
   await page.getByRole("button", { name: /Ana Teste/ }).click();
-  await page
-    .getByRole("dialog")
-    .getByLabel("Etapa", { exact: true })
-    .selectOption("agendado");
+  await page.getByRole("combobox",{name:"Etapa",exact:true}).click();
+  await page.getByRole("option",{name:"Agendado",exact:true}).click();
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
   await page.getByText("Lead atualizado.", { exact: true }).waitFor();
   await page
@@ -231,7 +251,33 @@ try {
       path: process.env.CRM_SCREENSHOTS + "/desktop.png",
       fullPage: true,
     });
+  await page.getByRole("button",{name:"Conexão WhatsApp",exact:true}).click();
+  await page.getByLabel("Instância",{exact:true}).fill("instance-test");
+  await page.getByLabel("Token da instância",{exact:true}).fill("fake-token");
+  await page.getByLabel("Client-Token",{exact:true}).fill("fake-client-token");
+  await page.getByLabel("Domínio HTTPS do backend",{exact:true}).fill("https://example.com");
+  await page.getByRole("button",{name:"Salvar configuração"}).click();
+  await page.getByText("Configuração salva.",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Gerar QR Code"}).click();
+  await page.getByRole("img",{name:"QR Code para conectar o WhatsApp"}).waitFor();
+  await page.getByRole("button",{name:"Verificar conexão"}).click();
+  await page.getByText("Conectado",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Registrar webhooks"}).click();
+  await page.getByText("Webhooks registrados.",{exact:true}).waitFor();
+  await page.getByRole("navigation",{name:"Menu principal"}).getByRole("button",{name:"Conversas",exact:true}).click();
+  await page.getByRole("button",{name:/Cliente Teste/}).click();
+  await page.getByText("Quero conhecer o clube",{exact:true}).last().waitFor();
+  await page.getByRole("button",{name:"Assumir",exact:true}).click();
+  await page.getByRole("textbox",{name:"Mensagem",exact:true}).fill("Olá! Vamos agendar sua visita?");
+  await page.getByRole("button",{name:"Enviar mensagem"}).click();
+  await page.locator(".bubble").getByText("Olá! Vamos agendar sua visita?",{exact:true}).waitFor();
+  assert.equal(messages.length,2);
+  await page.getByRole("button",{name:"Ver lead",exact:true}).click();
+  await page.getByRole("dialog").getByLabel("Nome",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Cancelar",exact:true}).click();
+  if(process.env.CRM_SCREENSHOTS)await page.screenshot({path:process.env.CRM_SCREENSHOTS+"/inbox.png",fullPage:true});
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button",{name:"Voltar às conversas"}).click();
   await page
     .getByRole("navigation", { name: "Navegação móvel" })
     .getByRole("button", { name: "Leads", exact: true })
@@ -253,6 +299,13 @@ try {
     ),
     true,
   );
+  const combo=page.getByRole("combobox",{name:"Etapa",exact:true});
+  await combo.focus();
+  await combo.press("ArrowDown");
+  await combo.press("Home");
+  await combo.press("Enter");
+  assert.match(await combo.innerText(),/Novo contato/);
+  assert.equal(await page.locator("select").count(),0);
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Navegação móvel" })
@@ -275,6 +328,14 @@ try {
       path: process.env.CRM_SCREENSHOTS + "/mobile.png",
       fullPage: true,
     });
+  await page.getByRole("navigation",{name:"Navegação móvel"}).getByRole("button",{name:"Conversas",exact:true}).click();
+  await page.getByRole("button",{name:/Cliente Teste/}).click();
+  await page.locator(".bubble").getByText("Olá! Vamos agendar sua visita?",{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await page.locator(".composer").evaluate(el=>{const r=el.getBoundingClientRect();return r.bottom<=innerHeight&&r.top>=0&&document.elementFromPoint(r.left+15,r.top+15)?.closest(".composer")===el}),true);
+  if(process.env.CRM_SCREENSHOTS)await page.screenshot({path:process.env.CRM_SCREENSHOTS+"/inbox-mobile.png",fullPage:true});
+  await page.getByRole("button",{name:"Voltar às conversas"}).click();
+  await page.getByRole("button",{name:/Cliente Teste/}).waitFor();
   await page.getByRole("button", { name: "Conta", exact: true }).click();
   await page
     .getByRole("button", { name: "Sair", exact: true })
@@ -283,8 +344,11 @@ try {
   await page.getByRole("heading", { name: "Entrar no CRM" }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "OK: login/CSRF, cadastro, busca, edição, funil, duplicidade, mobile/desktop e logout (API simulada).",
+    "OK: login/CSRF, cadastro, busca, edição, funil, duplicidade, select customizado, conexão/QR, conversas, mensagens, mobile/desktop e logout (API simulada).",
   );
+} catch(error) {
+  if(process.env.CRM_SCREENSHOTS&&browser)await browser.contexts()[0]?.pages()[0]?.screenshot({path:process.env.CRM_SCREENSHOTS+"/failure.png",fullPage:true}).catch(()=>{});
+  throw error;
 } finally {
   await browser?.close();
   server.kill();

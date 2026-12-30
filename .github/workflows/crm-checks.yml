@@ -31,7 +31,8 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: mbstring
+          extensions: mbstring, openssl
           tools: none
       - run: find backend/app -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
       - run: php backend/tests/crm_lead_rules_smoke.php
+      - run: php backend/tests/crm_zapi_smoke.php
